@@ -16,9 +16,15 @@
 │   └── vite.config.ts        dev server 配置（open: false）
 ├── backend/                  FastAPI（Python） 后端
 │   ├── app/routers/resource.py  通用查询/导出/登记/动作接口
+│   ├── app/routers/audit.py     内审稽核证据包接口（固定路径，先于通用路由注册）
 │   ├── app/services/<key>.py    每个模块独立领域逻辑
+│   ├── app/services/audit_pack.py  证据包归档/签入/撤回/复算/贷后更正规则
 │   ├── app/services/base.py     共享服务骨架
-│   └── app/store.py          内存数据仓库与示例数据
+│   ├── app/store.py          内存数据仓库与示例数据
+│   └── tests/test_audit_pack.py  证据包全流程测试（12 个用例）
+├── frontend/                 Vue 3 + Vite + TypeScript 前端
+│   ├── src/views/AuditPackView.vue  审计证据包工作台
+│   └── src/api/audit-service.ts     证据包接口封装
 ├── .gitignore
 └── docker-compose.yml
 ```
@@ -70,6 +76,41 @@ npm run dev
 | 黑名单管理 | `blacklist` | 黑名单 | 人员姓名、身份证号、列入原因 |
 | 报表统计 | `report` | 报表 | 报表名称、统计周期、放款总额 |
 | 内审稽核 | `internal_audit` | 审计单 | 审计范围、审计日期、抽样笔数 |
+
+## 内审稽核证据包
+
+一般台账只能导出当前清单，证据包把「报表版本快照 + 抽样依据 + 抽查轮次 + 签认回执」
+一并归档，供稽核人员签查和报表复算。入口在侧边栏「审计证据包」（`/audit-pack`）。
+
+### 数据表（内存仓库）
+
+| 表 | 说明 |
+| --- | --- |
+| `audit_rounds` | 抽查轮次（轮次编号、统计期间、抽样依据、负责人/稽核员） |
+| `report_versions` | 报表版本快照，**一经生成不可变**；贷后更正只追加「待确认」新版本 |
+| `audit_evidence` | 审计证据，每条绑定轮次、报表版本和抽样依据，带签认回执 |
+| `recalc_todo` | 复算待办，同步接收报表统计期间，内审复算结果回写到这里 |
+
+### 业务规则
+
+- 已签审计结论按历史原值复核；随后出现的更正只追加待确认版本，**不覆盖**原版本与原结论。
+- 每条证据与对应审批版本、抽查轮次匹配，复算永远读签入时绑定的快照，不混用更正前后的值。
+- 证据撤回后不能再签入本轮抽样，其历史回执与已签意见仍可按原依据复算。
+- 复算请求可带统计期间；月份不合时复算失败并标记待办，回到正确周期即可恢复核对。
+- 确认更正后回写报表台账当前值；若本轮存在绑定旧版本的活跃证据，会提示**需另行交付**补充证据包。
+
+### 接口（领域判断在 `app/services/audit_pack.py`，路由只转发）
+
+| 方法与路径 | 作用 |
+| --- | --- |
+| `GET /api/audit/packs/{round_id}` | 组装证据包（含可立即复算清单与阻断原因） |
+| `GET /api/audit/packs/{round_id}/export` | 下载证据包 CSV（含版本快照与抽样依据） |
+| `POST /api/audit/evidence/{id}/sign-in` | 签入本轮抽样，绑定当前已签认版本并生成回执/待办 |
+| `POST /api/audit/evidence/{id}/withdraw` | 撤回证据（不可再签入，回执仍可复算） |
+| `POST /api/audit/recalc` | 凭回执（或证据ID）复算，可带 `period` 校验统计期间 |
+| `POST /api/audit/reports/{id}/corrections` | 发起贷后更正，生成待确认新版本 |
+| `POST /api/audit/versions/{id}/confirm-correction` | 确认更正，回写台账并判定是否需另行交付 |
+| `GET /api/audit/{rounds,evidence,versions,todos,corrections}` | 各归档对象查询 |
 
 ## 约定
 

@@ -1,6 +1,7 @@
-"""业务路由汇总：所有模块共用一套资源路由，由领域服务完成分派。"""
+"""业务路由汇总：固定路径的审计证据包路由先注册，通用资源路由放最后，
+避免 /api/audit 被动态的 /api/{module} 抢先匹配。"""
 from __future__ import annotations
 
-from app.routers import resource
+from app.routers import audit, resource
 
-ROUTERS = [resource]
+ROUTERS = [audit, resource]

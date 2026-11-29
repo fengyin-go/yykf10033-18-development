@@ -29,3 +29,23 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+
+
+class SignInPayload(BaseModel):
+    operator: str | None = "审计专员"
+
+
+class WithdrawPayload(BaseModel):
+    reason: str | None = ""
+
+
+class RecalcPayload(BaseModel):
+    receipt_no: str | None = None
+    evidence_id: int | None = None
+    period: str | None = None
+
+
+class CorrectionPayload(BaseModel):
+    changes: dict[str, Any] = Field(default_factory=dict)
+    reason: str | None = "贷后数据更正"
+    metrics: dict[str, Any] | None = None
